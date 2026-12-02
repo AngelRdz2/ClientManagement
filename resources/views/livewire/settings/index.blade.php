@@ -28,99 +28,60 @@
             @endif
 
             @if ($tab === 'whatsapp')
-                <x-card title="Proveedor activo" description="Cambia de proveedor sin modificar el resto del sistema." icon="smartphone">
-                    <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+                <x-card title="Envío de mensajes" description="Los números de WhatsApp (Meta o Twilio) y sus credenciales se configuran en el panel del hub de mensajería." icon="smartphone">
+                    @if ($legacyProvider)
+                        <div class="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                            Este CRM todavía envía directo por <strong>{{ $legacyProvider }}</strong>. Ese número ahora se configura en el hub:
+                            regístralo allá, conéctalo aquí con “Hub de mensajería” y guarda.
+                        </div>
+                    @endif
+                    <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
                         @foreach ($providers as $name => $provider)
                             <label @class(['relative cursor-pointer rounded-xl border-2 p-4 transition', 'border-indigo-500 bg-indigo-50/50' => $values['whatsapp__provider'] === $name, 'border-slate-200 hover:border-slate-300' => $values['whatsapp__provider'] !== $name])>
                                 <input type="radio" wire:model.live="values.whatsapp__provider" value="{{ $name }}" class="sr-only">
                                 <p class="font-semibold text-slate-900">{{ $provider->label() }}</p>
-                                <p class="mt-1 text-xs text-slate-500">{{ ['simulator' => 'Pruebas sin costo. No envía mensajes reales.', 'meta' => 'API oficial de Meta (Graph API).', 'twilio' => 'WhatsApp a través de Twilio.', 'hub' => 'API propia de mensajes: envía, recibe y atiende con su bot.'][$name] ?? '' }}</p>
+                                <p class="mt-1 text-xs text-slate-500">{{ ['hub' => 'Envía y recibe por los números configurados en el hub; su bot atiende a los clientes.', 'simulator' => 'Pruebas locales sin costo. No envía mensajes reales.'][$name] ?? '' }}</p>
                                 <div class="mt-3">
                                     @if ($provider->isSimulation())<x-badge color="amber" size="xs">Simulación</x-badge>
-                                    @elseif ($provider->isConfigured())<x-badge color="green" size="xs">Credenciales configuradas</x-badge>
-                                    @else<x-badge color="red" size="xs">Faltan credenciales</x-badge>@endif
+                                    @elseif ($provider->isConfigured())<x-badge color="green" size="xs">Conexión configurada</x-badge>
+                                    @else<x-badge color="red" size="xs">Falta conectar</x-badge>@endif
                                 </div>
                             </label>
                         @endforeach
                     </div>
-                    @if ($values['whatsapp__provider'] !== 'simulator' && ! $providers[$values['whatsapp__provider']]->isConfigured())
-                        <p class="mt-3 rounded-lg bg-rose-50 p-3 text-xs text-rose-700">El proveedor seleccionado no tiene credenciales completas: los envíos fallarán hasta configurarlas.</p>
-                    @endif
+                    @error('values.whatsapp__provider')
+                        <p class="mt-3 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
                     <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <x-field label="Límite de envíos por minuto" error="values.whatsapp__rate_limit_per_minute" hint="Respeta los límites del proveedor y evita bloqueos."><x-input type="number" min="1" wire:model="values.whatsapp__rate_limit_per_minute" /></x-field>
+                        <x-field label="Límite de envíos por minuto" error="values.whatsapp__rate_limit_per_minute" hint="Cuántos mensajes por minuto envía este CRM (el hub aplica además el límite de cada número)."><x-input type="number" min="1" wire:model="values.whatsapp__rate_limit_per_minute" /></x-field>
                         @if ($values['whatsapp__provider'] === 'simulator')
                             <x-field label="Errores simulados (%)" error="values.whatsapp__simulator_failure_rate" hint="Porcentaje de envíos que fallan a propósito para probar reintentos."><x-input type="number" min="0" max="100" wire:model="values.whatsapp__simulator_failure_rate" /></x-field>
                         @endif
                     </div>
-                    <p class="mt-3 text-xs text-slate-500">Abajo se muestran solo los datos del proveedor seleccionado. Las credenciales guardadas de los demás se conservan.</p>
                 </x-card>
-
-                @if ($values['whatsapp__provider'] === 'meta')
-                <x-card title="WhatsApp Cloud API (Meta)" icon="key-round">
-                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <x-field label="Phone Number ID" hint="{{ in_array('whatsapp.meta_phone_number_id', $envKeys) ? 'Definido en .env (WHATSAPP_META_PHONE_NUMBER_ID)' : '' }}"><x-input wire:model="values.whatsapp__meta_phone_number_id" class="font-mono" :disabled="in_array('whatsapp.meta_phone_number_id', $envKeys)" /></x-field>
-                        <x-field label="Business Account ID"><x-input wire:model="values.whatsapp__meta_business_account_id" class="font-mono" :disabled="in_array('whatsapp.meta_business_account_id', $envKeys)" /></x-field>
-                        @foreach (['whatsapp.meta_access_token' => 'Access token', 'whatsapp.meta_app_secret' => 'App secret (firma de webhooks)', 'whatsapp.meta_verify_token' => 'Verify token (verificación del webhook)'] as $key => $label)
-                            @include('livewire.settings.partials.secret', ['key' => $key, 'label' => $label])
-                        @endforeach
-                    </div>
-                    <div class="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-                        <p class="font-semibold text-slate-700">URL del webhook (configúrala en Meta for Developers)</p>
-                        <code class="mt-1 block break-all text-indigo-700">{{ $webhooks['meta'] }}</code>
-                        <p class="mt-1">Suscribe los campos <code>messages</code>. Las firmas se validan con el App secret (X-Hub-Signature-256).</p>
-                    </div>
-                </x-card>
-                @endif
-
-                @if ($values['whatsapp__provider'] === 'twilio')
-                <x-card title="Twilio WhatsApp" icon="key-round">
-                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <x-field label="Account SID"><x-input wire:model="values.whatsapp__twilio_account_sid" class="font-mono" :disabled="in_array('whatsapp.twilio_account_sid', $envKeys)" /></x-field>
-                        <x-field label="Número WhatsApp remitente" hint="Formato internacional, ej. +14155238886"><x-input wire:model="values.whatsapp__twilio_from_number" class="font-mono" :disabled="in_array('whatsapp.twilio_from_number', $envKeys)" /></x-field>
-                        @include('livewire.settings.partials.secret', ['key' => 'whatsapp.twilio_auth_token', 'label' => 'Auth token'])
-                    </div>
-                    <div class="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-                        <p class="font-semibold text-slate-700">URL del webhook (“When a message comes in”, método POST)</p>
-                        <code class="mt-1 block break-all text-indigo-700">{{ $webhooks['twilio'] }}</code>
-                        <p class="mt-1">En el Sandbox: Twilio Console › Messaging › Try it out › Send a WhatsApp message › <em>Sandbox settings</em>.</p>
-                    </div>
-                </x-card>
-                @endif
 
                 @if ($values['whatsapp__provider'] === 'hub')
-                <x-card title="Hub de mensajería" description="API separada (proyecto messaging-hub) que envía y recibe por su número y atiende con su bot." icon="key-round">
+                <x-card title="Conexión con el hub de mensajería" description="Datos de la empresa en el hub (panel del hub › Empresas). El número, su proveedor y el rol del bot se eligen allá." icon="key-round">
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <x-field label="URL del hub" error="values.whatsapp__hub_url" hint="Ej. https://hub.ejemplo.com"><x-input wire:model="values.whatsapp__hub_url" class="font-mono" :disabled="in_array('whatsapp.hub_url', $envKeys)" /></x-field>
-                        <x-field label="Canal (key del número en el hub)" error="values.whatsapp__hub_channel" hint="Vacío si la empresa tiene un solo número"><x-input wire:model="values.whatsapp__hub_channel" class="font-mono" placeholder="ch_…" :disabled="in_array('whatsapp.hub_channel', $envKeys)" /></x-field>
+                        <x-field label="Número (key en el hub)" error="values.whatsapp__hub_channel" hint="Vacío si la empresa tiene un solo número en el hub."><x-input wire:model="values.whatsapp__hub_channel" class="font-mono" placeholder="ch_…" :disabled="in_array('whatsapp.hub_channel', $envKeys)" /></x-field>
                         @foreach (['whatsapp.hub_api_key' => 'Llave de API (hub_…)', 'whatsapp.hub_webhook_secret' => 'Secreto de webhooks (whsec_…)'] as $key => $label)
                             @include('livewire.settings.partials.secret', ['key' => $key, 'label' => $label])
                         @endforeach
-                        <x-field label="Proveedor del número en el hub" error="values.whatsapp__hub_upstream" hint="Define qué id de plantilla aprobada se envía (nombre en Meta o Content SID de Twilio).">
-                            <x-select wire:model="values.whatsapp__hub_upstream" :options="['meta' => 'Meta (WhatsApp Cloud API)', 'twilio' => 'Twilio', 'simulator' => 'Simulador']" />
-                        </x-field>
+                    </div>
+                    <div class="mt-4 flex flex-wrap items-center gap-3">
+                        <x-button type="button" variant="secondary" icon="plug-zap" wire:click="checkHub">Verificar conexión</x-button>
+                        @if ($hubStatus)
+                            <p @class(['text-sm', 'text-emerald-700' => $hubStatus['ok'], 'text-rose-600' => ! $hubStatus['ok']])>{{ $hubStatus['message'] }}</p>
+                        @endif
                     </div>
                     <div class="mt-4 space-y-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-                        <p class="font-semibold text-slate-700">Registra estas URL en el hub</p>
-                        <p>Webhook de la empresa (<code>--webhook-url</code>): <code class="break-all text-indigo-700">{{ $webhooks['hub'] }}</code></p>
-                        <p>Herramientas del rol "Cobranza" (<code>--tools-url</code>): <code class="break-all text-indigo-700">{{ $webhooks['hub_tools'] }}</code></p>
-                        <p>Con este proveedor, el bot del hub atiende las conversaciones y aquí se guarda una copia para la bandeja, las campañas y los reportes. El bot de la pantalla Chatbot solo responde en el simulador.</p>
+                        <p class="font-semibold text-slate-700">URL de este CRM para registrar en el hub</p>
+                        <p>URL de eventos de la empresa: <code class="break-all text-indigo-700">{{ $webhooks['hub'] }}</code></p>
+                        <p>Herramientas del rol "Cobranza": <code class="break-all text-indigo-700">{{ $webhooks['hub_tools'] }}</code></p>
+                        <p>El bot del hub atiende a los clientes y aquí se guarda una copia de las conversaciones para la bandeja, las campañas y los reportes.</p>
                     </div>
                 </x-card>
-                @endif
-
-                @if (! in_array($values['whatsapp__provider'], ['simulator', 'hub'], true) && ! $webhooksPublic)
-                    <div class="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-                        <x-icon name="triangle-alert" class="mt-0.5 size-5 shrink-0" />
-                        <div>
-                            <p class="font-semibold">Los mensajes de los clientes no pueden llegar a esta instalación</p>
-                            <p class="mt-1 text-xs">La URL de los webhooks no es pública (HTTPS accesible desde Internet). Mientras tanto se pueden <strong>enviar</strong> mensajes, pero las <strong>respuestas</strong> de los clientes y los estados de entrega/lectura no llegan.</p>
-                            <ol class="mt-2 list-decimal space-y-1 pl-5 text-xs">
-                                <li>Abre un túnel HTTPS hacia el sitio local, por ejemplo <code>herd share</code> en la carpeta del proyecto (o ngrok / cloudflared).</li>
-                                <li>Agrega al <code>.env</code>: <code>WHATSAPP_PUBLIC_URL=https://tu-url-del-tunel</code> y ejecuta <code>php artisan config:clear</code>.</li>
-                                <li>Copia la URL del webhook que aparecerá arriba y pégala en el proveedor (Twilio: “When a message comes in”).</li>
-                            </ol>
-                        </div>
-                    </div>
                 @endif
 
                 <x-card title="Probar conexión" icon="send">
@@ -128,7 +89,7 @@
                         <x-field label="Número de prueba" error="testNumber" class="flex-1"><x-input wire:model="testNumber" placeholder="7000-0000" /></x-field>
                         <x-button type="button" variant="secondary" icon="send" wire:click="sendTest">Enviar mensaje de prueba</x-button>
                     </div>
-                    <p class="mt-2 text-xs text-slate-500">Usa el proveedor guardado actualmente. Con Meta, Twilio o un número real del hub, el mensaje es real.</p>
+                    <p class="mt-2 text-xs text-slate-500">Usa el proveedor guardado actualmente. Con un número real del hub (Meta o Twilio) el mensaje es real.</p>
                 </x-card>
             @endif
 

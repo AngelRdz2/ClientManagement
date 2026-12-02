@@ -109,7 +109,8 @@ OPcache no revisa cambios en archivos (`opcache.validate_timestamps=0`): si edit
 
 | | |
 |---|---|
-| URL | **http://138.197.97.254:8083** (solo API: `/up`, `/api/v1/...`, `/api/webhooks/whatsapp/{canal}`) |
+| URL | **http://138.197.97.254:8083** (panel: Números y Empresas · API: `/api/v1/...` · webhooks: `/api/webhooks/whatsapp/{canal}`) |
+| Panel | usuario administrador en `/root/credenciales.txt` (línea `messagingHub-panel`); más administradores: `php artisan hub:admin correo` |
 | Código | `/var/www/messagingHub` (clonado de `github.com/AngelRdz2/messagingHub`, rama `master`) |
 | Base de datos | MySQL `messaging_hub`, usuario `messaging_hub` (contraseña en su `.env`) |
 | Cola | cron `/etc/cron.d/laravel-messagingHub`: worker cada minuto con `--queue=whatsapp,webhooks,default` |
@@ -123,7 +124,6 @@ desde 2026-12-02; copia anterior en `/root/deploy/deploy-app.sh.bak-20261202`).
 Conexión con el CRM (2026-12-02): en el hub existe la empresa `crm-cobranza` con un número **simulado** y el rol
 "Cobranza" (`--preset=cobranza`). El hub llama al CRM por `http://127.0.0.1/api/hub/webhook` y
 `http://127.0.0.1/api/hub/tools`; el CRM llama al hub por `http://127.0.0.1:8083` (`HUB_URL`).
-El proveedor **activo** del CRM sigue siendo el que esté en Configuración › WhatsApp (hoy Meta): para usar el hub,
-elegir "Hub de mensajería" ahí. Para usar un número real en el hub: `php artisan hub:channel crm-cobranza --provider=meta`
-(o `twilio`) en `/var/www/messagingHub` como `www-data`, asignarle el rol y registrar su URL de webhook en Meta/Twilio
-(requiere HTTPS con dominio).
+En el CRM, Configuración › WhatsApp solo ofrece "Hub de mensajería" y "Simulador": los números de Meta/Twilio y sus
+credenciales se configuran en el panel del hub (Números). Para recibir respuestas de clientes, Meta/Twilio necesitan la
+URL de webhook del número con HTTPS (dominio).

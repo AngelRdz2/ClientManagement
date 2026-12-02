@@ -163,17 +163,17 @@ class Phase5IntegrationsTest extends TestCase
     {
         Livewire::actingAs($this->admin())->test(SettingsPage::class)
             ->set('tab', 'whatsapp')
-            ->set('secrets.whatsapp__meta_access_token', 'super-secreto')
+            ->set('secrets.whatsapp__hub_api_key', 'super-secreto')
             ->call('save')
             ->assertHasNoErrors();
 
-        $raw = SystemSetting::where('key', 'whatsapp.meta_access_token')->value('value');
+        $raw = SystemSetting::where('key', 'whatsapp.hub_api_key')->value('value');
         $this->assertNotSame('super-secreto', $raw);
         $this->assertStringNotContainsString('super-secreto', $raw);
-        $this->assertSame('super-secreto', app(Settings::class)->get('whatsapp.meta_access_token'));
+        $this->assertSame('super-secreto', app(Settings::class)->get('whatsapp.hub_api_key'));
 
-        config(['whatsapp.env.WHATSAPP_META_ACCESS_TOKEN' => 'desde-env']);
-        $this->assertSame('desde-env', app(Settings::class)->get('whatsapp.meta_access_token'));
+        config(['whatsapp.env.HUB_API_KEY' => 'desde-env']);
+        $this->assertSame('desde-env', app(Settings::class)->get('whatsapp.hub_api_key'));
     }
 
     public function test_settings_tabs_save(): void
@@ -185,28 +185,50 @@ class Phase5IntegrationsTest extends TestCase
         foreach (['whatsapp', 'hours', 'notifications', 'communication', 'collection'] as $tab) {
             $component->set('tab', $tab)->call('save')->assertHasNoErrors();
         }
-        app(Settings::class)->set('whatsapp.provider', 'meta');
-        $this->actingAs($this->admin())->get(route('settings.index', ['tab' => 'whatsapp']))->assertOk()->assertSee('/api/webhooks/whatsapp/meta');
+        $this->actingAs($this->admin())->get(route('settings.index', ['tab' => 'whatsapp']))->assertOk()
+            ->assertSee('Hub de mensajería')
+            ->assertDontSee('Phone Number ID')
+            ->assertDontSee('Account SID');
     }
 
-    public function test_whatsapp_settings_show_only_the_selected_provider(): void
+    public function test_whatsapp_settings_only_offer_the_hub_and_the_simulator(): void
     {
-        app(Settings::class)->setMany(['whatsapp.provider' => 'hub', 'whatsapp.meta_phone_number_id' => '78014460']);
+        app(Settings::class)->setMany(['whatsapp.provider' => 'meta', 'whatsapp.meta_phone_number_id' => '78014460']);
 
+        // Instalación que enviaba directo por Meta: se avisa que el número ahora va en el hub
         $component = Livewire::actingAs($this->admin())->test(SettingsPage::class, ['tab' => 'whatsapp'])
-            ->assertSee('URL del hub')
+            ->assertSee('todavía envía directo por')
             ->assertDontSee('Phone Number ID')
-            ->assertDontSee('Account SID')
-            ->assertDontSee('Errores simulados');
+            ->call('save')
+            ->assertHasErrors('values.whatsapp__provider');
 
-        $component->set('values.whatsapp__provider', 'meta')->assertSee('Phone Number ID')->assertDontSee('URL del hub');
-        $component->set('values.whatsapp__provider', 'twilio')->assertSee('Account SID')->assertDontSee('Phone Number ID');
-        $component->set('values.whatsapp__provider', 'simulator')->assertSee('Errores simulados')->assertDontSee('Account SID');
+        $component->set('values.whatsapp__provider', 'simulator')->assertSee('Errores simulados')->assertDontSee('URL del hub');
+        $component->set('values.whatsapp__provider', 'hub')->assertSee('URL del hub')->assertDontSee('Errores simulados');
 
-        // Guardar con otro proveedor no borra las credenciales ocultas
-        $component->set('values.whatsapp__provider', 'hub')->call('save')->assertHasNoErrors();
+        Http::fake(['hub.test/api/v1/channels' => Http::response(['data' => [
+            ['key' => 'ch_meta', 'name' => 'WhatsApp cobranza', 'provider' => 'twilio', 'phone_number' => '+14155238886', 'bot_role' => 'Cobranza', 'is_active' => true],
+        ]])]);
+        $component->set('values.whatsapp__hub_url', 'https://hub.test')->set('secrets.whatsapp__hub_api_key', 'hub_llave')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSet('hubStatus.ok', true)
+            ->assertSee('Conectado al número “WhatsApp cobranza” (Twilio, +14155238886) · bot: Cobranza.');
+
         $this->assertSame('hub', setting('whatsapp.provider'));
-        $this->assertSame('78014460', setting('whatsapp.meta_phone_number_id'));
+        $this->assertSame('twilio', setting('whatsapp.hub_upstream'), 'El proveedor del número se toma del hub');
+        $this->assertSame('78014460', setting('whatsapp.meta_phone_number_id'), 'Las credenciales anteriores no se borran');
+    }
+
+    public function test_hub_connection_check_reports_problems(): void
+    {
+        app(Settings::class)->setMany(['whatsapp.provider' => 'hub', 'whatsapp.hub_url' => 'https://hub.test', 'whatsapp.hub_api_key' => 'hub_mala', 'whatsapp.hub_channel' => 'ch_otro']);
+        Http::fake(['hub.test/api/v1/channels' => Http::sequence()
+            ->push(['message' => 'Llave de API inválida'], 401)
+            ->push(['data' => [['key' => 'ch_meta', 'name' => 'WhatsApp', 'provider' => 'meta', 'is_active' => true]]])]);
+
+        Livewire::actingAs($this->admin())->test(SettingsPage::class, ['tab' => 'whatsapp'])
+            ->call('checkHub')->assertSet('hubStatus.ok', false)->assertSee('El hub rechazó la llave de API')
+            ->call('checkHub')->assertSet('hubStatus.ok', false)->assertSee('no tiene un número activo con la key ch_otro');
     }
 
     public function test_user_management_and_permissions(): void

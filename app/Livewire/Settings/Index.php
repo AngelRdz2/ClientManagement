@@ -2,11 +2,13 @@
 
 namespace App\Livewire\Settings;
 
+use App\MessagingHub\Hub\HubClient;
 use App\MessagingHub\WhatsApp\Webhooks;
 use App\MessagingHub\WhatsApp\WhatsAppManager;
 use App\Services\ActivityLogger;
 use App\Services\Settings;
 use App\Support\Phone;
+use Illuminate\Http\Client\ConnectionException;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -28,14 +30,23 @@ class Index extends Component
 
     public const TABS = [
         'company' => ['Empresa', 'building-2', ['company.name', 'company.phone', 'company.email', 'company.address', 'company.website']],
-        'whatsapp' => ['WhatsApp', 'smartphone', ['whatsapp.provider', 'whatsapp.rate_limit_per_minute', 'whatsapp.simulator_failure_rate', 'whatsapp.meta_phone_number_id', 'whatsapp.meta_business_account_id', 'whatsapp.twilio_account_sid', 'whatsapp.twilio_from_number', 'whatsapp.hub_url', 'whatsapp.hub_channel', 'whatsapp.hub_upstream']],
+        'whatsapp' => ['WhatsApp', 'smartphone', ['whatsapp.provider', 'whatsapp.rate_limit_per_minute', 'whatsapp.simulator_failure_rate', 'whatsapp.hub_url', 'whatsapp.hub_channel']],
         'hours' => ['Horario de atención', 'clock', ['hours.timezone']],
         'notifications' => ['Notificaciones', 'bell', ['notifications.agent_requested', 'notifications.new_conversation', 'notifications.campaign_finished', 'notifications.import_failed', 'notifications.messages_failed', 'notifications.conversation_assigned']],
         'communication' => ['Comunicación', 'message-circle', ['communication.opt_out_keywords', 'communication.opt_out_message', 'communication.collection_send_from', 'communication.collection_send_until', 'communication.min_hours_between_collection_messages']],
         'collection' => ['Cobranza', 'hand-coins', ['collection.auto_recalculate_enabled']],
     ];
 
-    public const SECRET_KEYS = ['whatsapp.meta_access_token', 'whatsapp.meta_app_secret', 'whatsapp.meta_verify_token', 'whatsapp.twilio_auth_token', 'whatsapp.hub_api_key', 'whatsapp.hub_webhook_secret'];
+    public const SECRET_KEYS = ['whatsapp.hub_api_key', 'whatsapp.hub_webhook_secret'];
+
+    /**
+     * Proveedores que se eligen en pantalla. Los números de WhatsApp (Meta, Twilio) y sus credenciales se configuran
+     * en el panel del hub; aquí solo se conecta el CRM al hub (o al simulador para pruebas locales).
+     */
+    public const SELECTABLE_PROVIDERS = ['hub', 'simulator'];
+
+    /** @var array{ok: bool, message: string}|null resultado de la última verificación de conexión con el hub */
+    public ?array $hubStatus = null;
 
     public const DAYS = ['mon' => 'Lunes', 'tue' => 'Martes', 'wed' => 'Miércoles', 'thu' => 'Jueves', 'fri' => 'Viernes', 'sat' => 'Sábado', 'sun' => 'Domingo'];
 
@@ -75,13 +86,13 @@ class Index extends Component
     {
         $rules = match ($this->tab) {
             'company' => ['values.company__name' => ['required', 'string', 'max:150'], 'values.company__email' => ['nullable', 'email'], 'values.company__phone' => ['nullable', 'string', 'max:30'], 'values.company__address' => ['nullable', 'string', 'max:300'], 'values.company__website' => ['nullable', 'url']],
-            'whatsapp' => ['values.whatsapp__provider' => ['required', 'in:'.implode(',', array_keys(WhatsAppManager::PROVIDERS))], 'values.whatsapp__rate_limit_per_minute' => ['required', 'integer', 'min:1', 'max:1000'], 'values.whatsapp__simulator_failure_rate' => ['required', 'integer', 'min:0', 'max:100'], 'values.whatsapp__hub_url' => ['nullable', 'url', 'max:300'], 'values.whatsapp__hub_channel' => ['nullable', 'string', 'max:40'], 'values.whatsapp__hub_upstream' => ['nullable', 'in:meta,twilio,simulator']],
+            'whatsapp' => ['values.whatsapp__provider' => ['required', 'in:'.implode(',', self::SELECTABLE_PROVIDERS)], 'values.whatsapp__rate_limit_per_minute' => ['required', 'integer', 'min:1', 'max:1000'], 'values.whatsapp__simulator_failure_rate' => ['required', 'integer', 'min:0', 'max:100'], 'values.whatsapp__hub_url' => ['nullable', 'url', 'max:300'], 'values.whatsapp__hub_channel' => ['nullable', 'string', 'max:40']],
             'hours' => ['schedule.*.from' => ['required', 'date_format:H:i'], 'schedule.*.to' => ['required', 'date_format:H:i']],
             'communication' => ['values.communication__opt_out_keywords' => ['required', 'string', 'max:500'], 'values.communication__collection_send_from' => ['required', 'date_format:H:i'], 'values.communication__collection_send_until' => ['required', 'date_format:H:i', 'after:values.communication__collection_send_from'], 'values.communication__min_hours_between_collection_messages' => ['required', 'integer', 'min:0', 'max:720']],
             default => [],
         };
         if ($rules !== []) {
-            $this->validate($rules, attributes: ['values.company__name' => 'nombre de la empresa', 'values.communication__collection_send_until' => 'hora de fin']);
+            $this->validate($rules, attributes: ['values.company__name' => 'nombre de la empresa', 'values.communication__collection_send_until' => 'hora de fin', 'values.whatsapp__provider' => 'proveedor', 'values.whatsapp__hub_url' => 'URL del hub']);
         }
 
         foreach (self::TABS[$this->tab][2] as $key) {
@@ -101,6 +112,10 @@ class Index extends Component
             app(WhatsAppManager::class)->forget();
         }
 
+        if ($this->tab === 'whatsapp' && setting('whatsapp.provider') === 'hub') {
+            $this->checkHub(app(HubClient::class), $settings);
+        }
+
         if ($this->tab === 'hours') {
             $settings->set('hours.schedule', collect($this->schedule)->map(fn ($d) => $d['open'] ? [$d['from'], $d['to']] : null)->all());
         }
@@ -108,6 +123,61 @@ class Index extends Component
         ActivityLogger::log('settings.updated', 'Actualizó la configuración: '.self::TABS[$this->tab][0]);
         $this->load();
         $this->dispatch('toast', type: 'success', message: 'Configuración guardada');
+    }
+
+    /**
+     * Verifica la llave y el número con el hub (GET /api/v1/channels) y guarda el proveedor real de ese número
+     * (Meta/Twilio), que define qué id de plantilla aprobada se envía.
+     */
+    public function checkHub(HubClient $hub, Settings $settings): void
+    {
+        $fail = fn (string $message) => $this->hubStatus = ['ok' => false, 'message' => $message];
+
+        if (! $hub->isConfigured()) {
+            $fail('Falta la URL o la llave de API del hub.');
+
+            return;
+        }
+
+        try {
+            $response = $hub->get('channels');
+        } catch (ConnectionException $e) {
+            $fail('No se pudo conectar con el hub: '.$e->getMessage());
+
+            return;
+        }
+
+        if ($response->status() === 401) {
+            $fail('El hub rechazó la llave de API (revisa la llave o si la empresa está activa en el hub).');
+
+            return;
+        }
+        if (! $response->successful()) {
+            $fail('El hub respondió con un error (HTTP '.$response->status().').');
+
+            return;
+        }
+
+        $channels = collect((array) $response->json('data', []))->where('is_active', true)->values();
+        $key = $hub->channel();
+        $channel = $key ? $channels->firstWhere('key', $key) : ($channels->count() === 1 ? $channels->first() : null);
+        if (! $channel) {
+            $fail($key
+                ? "El hub no tiene un número activo con la key {$key} para esta empresa."
+                : ($channels->isEmpty() ? 'La empresa no tiene números activos en el hub.' : 'La empresa tiene varios números en el hub: indica cuál usar (key del número).'));
+
+            return;
+        }
+
+        $settings->set('whatsapp.hub_upstream', (string) $channel['provider']);
+        $providers = ['meta' => 'WhatsApp Cloud API (Meta)', 'twilio' => 'Twilio', 'simulator' => 'simulador'];
+        $this->hubStatus = ['ok' => true, 'message' => sprintf(
+            'Conectado al número “%s” (%s%s) · bot: %s.',
+            $channel['name'] ?? $channel['key'],
+            $providers[$channel['provider']] ?? $channel['provider'],
+            ! empty($channel['phone_number']) ? ', '.$channel['phone_number'] : '',
+            $channel['bot_role'] ?? 'sin bot',
+        )];
     }
 
     public function clearSecret(string $key, Settings $settings): void
@@ -137,13 +207,17 @@ class Index extends Component
             $secretStatus[$key] = ['env' => $settings->isFromEnv($key), 'set' => filled($settings->get($key))];
         }
 
+        $current = (string) setting('whatsapp.provider');
+
         return view('livewire.settings.index', [
             'tabs' => self::TABS,
-            'providers' => $whatsapp->all(),
+            'providers' => collect(self::SELECTABLE_PROVIDERS)->mapWithKeys(fn (string $name) => [$name => $whatsapp->provider($name)])->all(),
+            // Proveedor directo de antes (Meta/Twilio en el CRM): se avisa que ahora se configura en el hub.
+            'legacyProvider' => in_array($current, self::SELECTABLE_PROVIDERS, true) ? null
+                : (isset(WhatsAppManager::PROVIDERS[$current]) ? $whatsapp->provider($current)->label() : $current),
             'secretStatus' => $secretStatus,
             'envKeys' => collect(Settings::ENV_OVERRIDES)->filter(fn ($env, $key) => $settings->isFromEnv($key))->keys()->all(),
-            'webhooks' => ['meta' => Webhooks::url('meta'), 'twilio' => Webhooks::url('twilio'), 'hub' => Webhooks::hub('webhook'), 'hub_tools' => Webhooks::hub('tools')],
-            'webhooksPublic' => Webhooks::isPublic(),
+            'webhooks' => ['hub' => Webhooks::hub('webhook'), 'hub_tools' => Webhooks::hub('tools')],
         ]);
     }
 }

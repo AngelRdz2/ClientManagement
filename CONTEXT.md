@@ -169,9 +169,11 @@ Pasos (en el hub, ver su README):
 2. `php artisan hub:channel crm-cobranza --provider=twilio|meta --phone=<número>` → anota la key `ch_…` y registra en
    Meta/Twilio la URL de webhook que muestra (la del **hub**, ya no la del CRM).
 3. `php artisan hub:role crm-cobranza "Cobranza" --preset=cobranza --tools-url=https://<crm>/api/hub/tools --channel=ch_…`
-4. En el CRM: Configuración › WhatsApp › Hub de mensajería: URL del hub, llave, canal, secreto y proveedor del número;
-   luego elegir **Hub de mensajería** como proveedor activo. (También por `.env`: `HUB_URL`, `HUB_API_KEY`, `HUB_CHANNEL`,
-   `HUB_WEBHOOK_SECRET`.)
+4. En el CRM: Configuración › WhatsApp › **Hub de mensajería**: URL del hub, llave, key del número y secreto; al guardar
+   se verifica la conexión y se toma del hub el proveedor del número (para elegir el id de plantilla aprobada).
+   (También por `.env`: `HUB_URL`, `HUB_API_KEY`, `HUB_CHANNEL`, `HUB_WEBHOOK_SECRET`.) La pantalla ya no ofrece
+   Meta ni Twilio: esos números se configuran en el panel del hub. Su código sigue en el CRM, sin uso, por si se
+   necesita volver atrás; se puede borrar más adelante.
 5. Ambos necesitan su worker de colas (`queue:work`). En local, servirlos con Herd (no con `php artisan serve`, que atiende
    una petición a la vez: el hub llama al CRM mientras el CRM puede estar llamando al hub, por ejemplo al enviar un OTP).
 
