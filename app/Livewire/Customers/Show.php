@@ -7,16 +7,16 @@ use App\Enums\CustomerStatus;
 use App\Enums\MessageStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\StatusChangeSource;
+use App\Integrations\MessagingHub\DirectMessageService;
+use App\MessagingHub\WhatsApp\WhatsAppManager;
 use App\Models\Customer;
 use App\Models\CustomerArticle;
 use App\Models\DelinquencyStatus;
 use App\Models\MessageTemplate;
 use App\Services\ActivityLogger;
-use App\Services\Conversations\ConversationService;
 use App\Services\DelinquencyService;
 use App\Services\Messaging\TemplateRenderer;
 use App\Services\PaymentService;
-use App\Services\WhatsApp\WhatsAppManager;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Livewire\Attributes\Locked;
@@ -110,7 +110,7 @@ class Show extends Component
         }
     }
 
-    public function sendMessage(ConversationService $conversations): void
+    public function sendMessage(DirectMessageService $directMessages): void
     {
         $this->authorize('messages.send');
         $this->validate([
@@ -119,7 +119,7 @@ class Show extends Component
         ], attributes: ['messageBody' => 'mensaje', 'messageTemplateId' => 'plantilla']);
 
         try {
-            $message = $conversations->sendDirectMessage(
+            $message = $directMessages->send(
                 $this->customer(),
                 auth()->user(),
                 trim($this->messageBody),

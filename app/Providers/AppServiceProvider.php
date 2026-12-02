@@ -2,11 +2,21 @@
 
 namespace App\Providers;
 
+use App\Integrations\MessagingHub\Collections\CollectionsBotRole;
+use App\Integrations\MessagingHub\CustomerContactDirectory;
+use App\Integrations\MessagingHub\CustomerMessageRenderer;
+use App\Integrations\MessagingHub\CustomerTemplateResolver;
+use App\Integrations\MessagingHub\Listeners\MarkCustomerOptedOut;
+use App\Integrations\MessagingHub\Listeners\RecordCampaignResult;
+use App\MessagingHub\Contracts\ApprovedTemplateResolver;
+use App\MessagingHub\Contracts\BotRole;
+use App\MessagingHub\Contracts\ContactDirectory;
+use App\MessagingHub\Contracts\MessageRenderer;
+use App\MessagingHub\Events\ContactOptedOut;
+use App\MessagingHub\Events\MessageStatusChanged;
 use App\Services\Settings;
-use App\Services\WhatsApp\WhatsAppManager;
-use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -14,7 +24,12 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(Settings::class);
-        $this->app->singleton(WhatsAppManager::class);
+
+        // Lo que el módulo de mensajería necesita del CRM (en la fase 2 serán llamadas entre el hub y el CRM).
+        $this->app->bind(ContactDirectory::class, CustomerContactDirectory::class);
+        $this->app->bind(MessageRenderer::class, CustomerMessageRenderer::class);
+        $this->app->bind(ApprovedTemplateResolver::class, CustomerTemplateResolver::class);
+        $this->app->bind(BotRole::class, CollectionsBotRole::class);
     }
 
     public function boot(): void
@@ -23,12 +38,8 @@ class AppServiceProvider extends ServiceProvider
         Model::preventLazyLoading(! $this->app->isProduction());
         Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
 
-        // Límite de envíos al proveedor de WhatsApp (configurable desde el sistema).
-        RateLimiter::for('whatsapp-outbound', function () {
-            return Limit::perMinute(max(1, (int) setting('whatsapp.rate_limit_per_minute', 60)));
-        });
-
-        // Límite de webhooks entrantes por IP.
-        RateLimiter::for('webhooks', fn ($request) => Limit::perMinute(600)->by($request->ip()));
+        // Lo que el módulo de mensajería le avisa al CRM (en la fase 2 serán webhooks del hub).
+        Event::listen(MessageStatusChanged::class, RecordCampaignResult::class);
+        Event::listen(ContactOptedOut::class, MarkCustomerOptedOut::class);
     }
 }

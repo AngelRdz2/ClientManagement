@@ -2,9 +2,9 @@
 
 namespace App\Livewire\Chatbot;
 
+use App\MessagingHub\Bot\IntentDetector;
 use App\Models\ChatbotFlow;
 use App\Services\ActivityLogger;
-use App\Services\Chatbot\IntentDetector;
 use App\Services\Settings;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;

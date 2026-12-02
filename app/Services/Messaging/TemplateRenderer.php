@@ -3,6 +3,7 @@
 namespace App\Services\Messaging;
 
 use App\Enums\ArticleStatus;
+use App\MessagingHub\Support\BusinessHours;
 use App\Models\Customer;
 use App\Models\CustomerArticle;
 use App\Support\Dui;

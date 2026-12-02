@@ -28,6 +28,10 @@ class Settings
         'whatsapp.twilio_account_sid' => 'TWILIO_ACCOUNT_SID',
         'whatsapp.twilio_auth_token' => 'TWILIO_AUTH_TOKEN',
         'whatsapp.twilio_from_number' => 'TWILIO_WHATSAPP_FROM',
+        'whatsapp.hub_url' => 'HUB_URL',
+        'whatsapp.hub_api_key' => 'HUB_API_KEY',
+        'whatsapp.hub_channel' => 'HUB_CHANNEL',
+        'whatsapp.hub_webhook_secret' => 'HUB_WEBHOOK_SECRET',
     ];
 
     /** @var array<string, mixed>|null */

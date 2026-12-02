@@ -9,7 +9,7 @@ use App\Enums\MessageStatus;
 use App\Enums\RecipientStatus;
 use App\Enums\SenderType;
 use App\Jobs\ProcessCampaignJob;
-use App\Jobs\SendWhatsAppMessageJob;
+use App\MessagingHub\Outbound\MessageSender;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
 use App\Models\DelinquencyStatus;
@@ -152,12 +152,14 @@ class CampaignService
         $this->completeIfDone($campaign);
     }
 
-    /** Registra el resultado de un mensaje de campaña (lo llama el job de envío). */
+    /** Registra el resultado de un mensaje de campaña (se llama al terminar el envío y con cada estado del proveedor). */
     public function recordResult(Message $message): void
     {
-        $status = match ($message->status) {
-            MessageStatus::Failed => RecipientStatus::Failed,
-            MessageStatus::Sent, MessageStatus::Delivered, MessageStatus::Read => RecipientStatus::Sent,
+        $status = match (true) {
+            $message->status === MessageStatus::Failed => RecipientStatus::Failed,
+            in_array($message->status, [MessageStatus::Sent, MessageStatus::Delivered, MessageStatus::Read], true) => RecipientStatus::Sent,
+            // Aceptado por el proveedor pero aún "en cola" (Twilio): ya salió del sistema.
+            $message->provider_message_id !== null => RecipientStatus::Sent,
             default => null,
         };
         if ($status === null) {
@@ -238,19 +240,24 @@ class CampaignService
     public function retryFailed(Campaign $campaign): int
     {
         $failed = $campaign->recipients()->where('status', RecipientStatus::Failed)->with('message')->get();
+        if ($failed->isEmpty()) {
+            return 0;
+        }
+
+        // Primero se deja todo en proceso y después se encola: si un envío termina antes de que acabe este método,
+        // su resultado ya no se sobrescribe y la campaña se puede completar.
+        $campaign->update(['status' => CampaignStatus::Processing, 'completed_at' => null]);
+        foreach ($failed as $recipient) {
+            $recipient->message?->forceFill(['status' => MessageStatus::Queued, 'error_code' => null, 'error_message' => null, 'failed_at' => null, 'attempts' => 0])->save();
+            $recipient->update(['status' => RecipientStatus::Queued, 'error_message' => null]);
+        }
+        $this->refreshCounters($campaign);
+        ActivityLogger::log('campaign.retry', "Reintentó {$failed->count()} envíos fallidos de “{$campaign->name}”", $campaign);
 
         foreach ($failed as $recipient) {
             if ($recipient->message) {
-                $recipient->message->forceFill(['status' => MessageStatus::Queued, 'error_code' => null, 'error_message' => null, 'failed_at' => null, 'attempts' => 0])->save();
-                SendWhatsAppMessageJob::dispatch($recipient->message->id)->onQueue('whatsapp');
+                $this->sender->enqueue($recipient->message);
             }
-            $recipient->update(['status' => RecipientStatus::Queued, 'error_message' => null]);
-        }
-
-        if ($failed->isNotEmpty()) {
-            $campaign->update(['status' => CampaignStatus::Processing, 'completed_at' => null]);
-            $this->refreshCounters($campaign);
-            ActivityLogger::log('campaign.retry', "Reintentó {$failed->count()} envíos fallidos de “{$campaign->name}”", $campaign);
         }
 
         return $failed->count();

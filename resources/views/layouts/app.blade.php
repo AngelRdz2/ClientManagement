@@ -19,7 +19,7 @@
             ? \App\Models\Conversation::where('status', \App\Enums\ConversationStatus::PendingAgent)->count()
             : 0,
     ];
-    $whatsapp = app(\App\Services\WhatsApp\WhatsAppManager::class)->provider();
+    $whatsapp = app(\App\MessagingHub\WhatsApp\WhatsAppManager::class)->provider();
 @endphp
 
 <div x-data="{

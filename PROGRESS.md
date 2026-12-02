@@ -47,6 +47,54 @@ Registro de fases del proyecto.
 - [x] Configuración general (empresa, WhatsApp, credenciales cifradas, horario, notificaciones, comunicación, cobranza).
 - [x] Usuarios, roles y matriz de permisos editable.
 
+## API de mensajería y bot separada
+
+Objetivo: una API propia (Laravel) para enviar/recibir mensajes y con el bot asignable por roles, que usen este CRM
+y otros sistemas (p. ej. una empresa automotriz). Ver CONTEXT.md §5.1.
+
+### Fase 1: separar la mensajería dentro del CRM — ✅ Completada
+
+- [x] Módulo `app/MessagingHub` (WhatsApp, envío, recepción, conversaciones, motor del bot) sin dependencias del CRM.
+- [x] Puertos (`Contracts`) y eventos (`Events`); el CRM los implementa en `app/Integrations/MessagingHub`.
+- [x] Chatbot dividido en motor genérico + rol "Cobranza" (`CollectionsBotRole` + `DuiIdentityVerifier`).
+- [x] Mensaje directo desde la ficha del cliente movido al CRM (`DirectMessageService`).
+- [x] Ventana horaria de cobranza separada del horario de atención (`CollectionWindow`).
+- [x] Prueba de arquitectura que impide que el módulo use clases del CRM; prueba de un segundo rol del bot.
+- [x] Corrección: reintentar envíos fallidos de una campaña podía dejarla "en proceso" si un envío terminaba antes
+      de que se marcaran los destinatarios (ahora se marcan primero y luego se encolan).
+- [x] `App\Jobs\SendWhatsAppMessageJob` queda como alias temporal para trabajos viejos en la cola; borrarlo cuando la
+      cola del servidor no tenga trabajos anteriores al cambio.
+
+- [x] Corrección: un mensaje aceptado por Twilio (estado "en cola") ya no se reprograma durante 12 h ni termina
+      marcado como fallido; en campañas cuenta como enviado.
+
+### Fase 2: proyecto Laravel separado (API) — ✅ primera versión
+
+Proyecto `C:\Users\MiguelAmaya\PhpstormProjects\messaging-hub` (Laravel 13). Ver su README.
+
+- [x] Empresas (llave de API), canales (números con credenciales cifradas por canal) y roles del bot asignables por canal.
+- [x] API v1: enviar mensajes (individual y lote), estado, conversaciones, respuesta de asesor, notas, transferencia,
+      devolver al bot, cerrar, contactos y bajas.
+- [x] Webhooks de Meta/Twilio por canal y webhooks firmados hacia cada sistema (mensaje recibido, estado, baja, asesor).
+- [x] Bot con el mismo motor de la fase 1; el rol "remote" consulta las herramientas HTTP del sistema.
+      Plantillas de rol: base, cobranza, automotriz.
+- [x] 14 pruebas (106 aserciones).
+
+### Fase 3: conectar este CRM al hub — ✅ Completada (con pruebas simuladas; falta prueba real entre ambos proyectos)
+
+- [x] Proveedor "Hub de mensajería" (`HubProvider`) en Configuración › WhatsApp: los envíos (campañas, mensajes
+      directos, asesores, OTP) salen por `POST /api/v1/messages` del hub con clave de idempotencia `crm-{id}`.
+- [x] Herramientas del rol "Cobranza" para el bot del hub: `POST /api/hub/tools/{identity/begin|identity/confirm|answer|option}`
+      (`HubToolsController`, reutiliza `CollectionsBotRole` y `DuiIdentityVerifier`).
+- [x] Eventos del hub en `POST /api/hub/webhook` (`HubEventProcessor`): copia local de mensajes y conversaciones,
+      estados de campañas, bajas y solicitudes de asesor. El bot local no responde las conversaciones del hub.
+- [x] La bandeja avisa al hub cuando un asesor toma, devuelve al bot o cierra (`UpstreamConversations` → `HubConversations`).
+- [x] 6 pruebas de integración (`HubIntegrationTest`).
+
+Decisión: el CRM **conserva** el módulo `app/MessagingHub` como copia local (bandeja, ficha del cliente, campañas y
+reportes leen las tablas locales). Con el proveedor "hub", sus proveedores de WhatsApp y su bot no se usan
+(el bot local sigue sirviendo para el Simulador).
+
 ## Mejoras posteriores
 
 - [x] **Rendimiento:** diagnóstico con perfilado dentro de Herd (arranque 10–15 ms, SQL 25–55 ms, renderizado
@@ -57,7 +105,7 @@ Registro de fases del proyecto.
 
 ## Verificación
 
-- `php artisan test`: **62 pruebas, 410 aserciones — todas pasan.**
+- `php artisan test`: **77 pruebas, 516 aserciones — todas pasan** (2026-12-02, CRM conectado al hub).
 - Verificación en navegador (Chrome): login, dashboard, clientes, ficha, simulador (conversación del ejemplo con saldo
   real $430.00), creación y envío de una campaña de cobranza (48 destinatarios procesados por la cola), reportes;
   todas las pantallas responden 200 sin errores de JavaScript.

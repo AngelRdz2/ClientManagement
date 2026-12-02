@@ -36,6 +36,12 @@ return [
         'whatsapp.twilio_account_sid' => ['whatsapp', 'string', ''],
         'whatsapp.twilio_auth_token' => ['whatsapp', 'secret', ''],
         'whatsapp.twilio_from_number' => ['whatsapp', 'string', ''],
+        // Hub de mensajería (API separada que envía/recibe y atiende con el bot)
+        'whatsapp.hub_url' => ['whatsapp', 'string', ''],
+        'whatsapp.hub_api_key' => ['whatsapp', 'secret', ''],
+        'whatsapp.hub_channel' => ['whatsapp', 'string', ''],
+        'whatsapp.hub_webhook_secret' => ['whatsapp', 'secret', ''],
+        'whatsapp.hub_upstream' => ['whatsapp', 'string', 'meta'], // proveedor real del número en el hub (para elegir el id de plantilla)
 
         // Chatbot
         'chatbot.enabled' => ['chatbot', 'bool', true],

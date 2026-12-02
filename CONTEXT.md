@@ -16,7 +16,9 @@ CRM en Laravel para **clientes, cobranza (estados de mora), campañas masivas de
 reglas y bandeja de conversaciones con asesores**. Español (El Salvador), interfaz SaaS en Livewire.
 
 **Estado:** las 5 fases del requerimiento original están **completas** y probadas, más mejoras posteriores
-(ver §8). Suite: **62 pruebas / 410 aserciones, todas pasan** (`php artisan test`).
+(ver §8). Suite: **77 pruebas / 516 aserciones, todas pasan** (`php artisan test`).
+La mensajería está separada en el módulo `app/MessagingHub` como paso previo a la API independiente
+`C:\Users\MiguelAmaya\PhpstormProjects\messaging-hub` (ver §5.1 y PROGRESS.md › API de mensajería y bot separada).
 
 Repositorio: `https://github.com/AngelRdz2/ClientManagement` (rama principal, commit inicial "First Commit").
 
@@ -96,27 +98,86 @@ app/
 ├── Models/                     Eloquent con atributos #[Fillable]. CustomerStatusHistory es inmutable.
 ├── Livewire/                   Pantallas (Customers, Delinquency, Campaigns, Promotions = subclases con mode='promotion',
 │                               Templates, Messages, Conversations\Inbox, Simulator, Chatbot, Reports, Users, Settings…)
+├── MessagingHub/               MÓDULO DE MENSAJERÍA (futura API separada; NO conoce clientes, artículos ni campañas — ver §5.1)
+│   ├── WhatsApp/               Contracts\WhatsAppProvider + Providers (Simulator, MetaCloud, Twilio) + WhatsAppManager + Webhooks
+│   ├── Outbound/               MessageSender (único punto de salida, idempotencia) + SendWhatsAppMessageJob (rate limit)
+│   ├── Inbound/                InboundMessageService (webhooks/simulador), StatusUpdateService (sent→delivered→read)
+│   ├── Conversations/          ConversationService (asesores, asignación, notas, devolver al bot, cierre)
+│   ├── Bot/                    IntentDetector (palabras clave en BD) + ChatbotEngine (motor genérico; el rol aporta el negocio)
+│   ├── Contracts/ Data/ Events/  Puertos que implementa el CRM, DTO y eventos que el CRM escucha
+│   ├── Http/                   WhatsAppWebhookController
+│   └── Support/BusinessHours   Horario de atención
+├── Integrations/MessagingHub/  LADO DEL CRM: implementa los puertos del módulo
+│   ├── Collections/            CollectionsBotRole (rol "Cobranza": saldo, artículos, cuotas, fechas) + DuiIdentityVerifier
+│   ├── Listeners/              RecordCampaignResult, MarkCustomerOptedOut (escuchan eventos del módulo)
+│   └── DirectMessageService, CustomerContactDirectory, CustomerMessageRenderer, CustomerTemplateResolver
 ├── Services/
-│   ├── WhatsApp/               Contracts\WhatsAppProvider + Providers (Simulator, MetaCloud, Twilio) + WhatsAppManager
-│   ├── Messaging/              MessageSender (único punto de salida, idempotencia), CampaignService, CampaignAudience,
-│   │                           TemplateRenderer (variables {{...}}), BusinessHours
-│   ├── Conversations/          InboundMessageService (webhooks/simulador), ConversationService (asesores, mensaje directo),
-│   │                           StatusUpdateService (sent→delivered→read)
-│   ├── Chatbot/                IntentDetector (palabras clave en BD) + ChatbotEngine (verificación DUI + 2.º factor)
+│   ├── Messaging/              CampaignService, CampaignAudience, TemplateRenderer (variables {{...}}), CollectionWindow
 │   ├── Import/                 CustomerImportService + ImportColumns (estructura del Excel)
 │   ├── Reports/ReportService   10 reportes + exportación
 │   ├── DelinquencyService      Cambios de estado con historial, recálculo por fechas
 │   ├── PaymentService, Settings (config en BD + cifrado), ActivityLogger, NotificationService, DashboardMetrics
 ├── Support/                    Icons (SVG precompilados), Dui (dígito verificador), Phone, Money, Permissions, Navigation
-├── Jobs/                       SendWhatsAppMessageJob (rate limit), ProcessCampaignJob, ProcessCustomerImportJob, RecalculateDelinquencyJob
-├── Http/Controllers/           WhatsAppWebhookController, ImportDownloadController, ReportExportController
+├── Jobs/                       ProcessCampaignJob, ProcessCustomerImportJob, RecalculateDelinquencyJob
+│                               (SendWhatsAppMessageJob aquí es solo un alias temporal para trabajos viejos en la cola)
+├── Http/Controllers/           ImportDownloadController, ReportExportController
 config/crm.php                  Valores por defecto de TODA la configuración administrable (clave => [grupo, tipo, default])
 config/whatsapp.php             Credenciales desde .env
 routes/web.php | api.php        Web por fases | webhooks /api/webhooks/whatsapp/{meta|twilio|simulator}
 routes/console.php              Comandos: campaigns:dispatch-scheduled, delinquency:recalculate, chatbot:cleanup, icons:lucide + schedule
 resources/views/components/     UI reutilizable: button, card, modal, field, input, select, badge, status-pill, stat-card, icon, wa-bubble…
 tests/Feature/Phase{1..5}*, DirectMessageTest   Pruebas por fase
+tests/Feature/MessagingHubTest, tests/Unit/MessagingHubBoundaryTest   Módulo de mensajería y su límite
 ```
+
+### 5.1 Módulo de mensajería y puertos (fase 1 de la API separada)
+
+`app/MessagingHub` es lo que se convertirá en la API de mensajes y bot. Regla: **no usa clases del CRM**;
+`tests/Unit/MessagingHubBoundaryTest` falla si alguien importa `Customer`, `Campaign`, `MessageTemplate`, etc.
+Lo que necesita del CRM lo pide por interfaces (`AppServiceProvider` decide qué clase las implementa):
+
+| Puerto / evento del módulo | Implementación en el CRM | En la API separada será |
+|---|---|---|
+| `Contracts\ContactDirectory` | `CustomerContactDirectory` | contacto vinculado por la API |
+| `Contracts\MessageRenderer` | `CustomerMessageRenderer` | variables de la empresa / del sistema |
+| `Contracts\ApprovedTemplateResolver` | `CustomerTemplateResolver` | datos de plantilla en `POST /v1/messages` |
+| `Contracts\BotRole` (+ `IdentityVerifier`) | `Collections\CollectionsBotRole` (+ `DuiIdentityVerifier`) | herramientas HTTP del sistema de negocio |
+| `Events\MessageStatusChanged` | `Listeners\RecordCampaignResult` | webhook `message.status` |
+| `Events\ContactOptedOut` | `Listeners\MarkCustomerOptedOut` | webhook `contact.opted_out` |
+
+El motor del bot (`Bot\ChatbotEngine`) es el mismo para cualquier rol: maneja intenciones, verificación, intentos y
+bloqueo. El rol decide qué intenciones requieren identidad, cómo se verifica y qué responde. El id verificado lo guarda
+el motor y se lo pasa al rol: el contacto nunca elige de quién consulta información.
+
+### 5.2 Conectar el CRM al hub de mensajería (proveedor "hub")
+
+Con el proveedor **Hub de mensajería**, el hub (`C:\Users\MiguelAmaya\PhpstormProjects\messaging-hub`) envía y recibe
+por su número y **su bot atiende**; el CRM guarda una copia local (bandeja, ficha, campañas, reportes) y responde las
+consultas del bot con sus herramientas.
+
+```
+CRM ──POST /api/v1/messages──────────────────────────► HUB ──► Meta / Twilio
+CRM ◄──POST /api/hub/webhook (message.received|sent|status, contact.opted_out, conversation.handoff_requested)── HUB
+CRM ◄──POST /api/hub/tools/{identity/begin|identity/confirm|answer|option} (bot del hub, rol "Cobranza")───────── HUB
+CRM ──POST /api/v1/conversations/{id}/take|return-to-bot|close (acciones de la bandeja)──────────────────────────► HUB
+```
+
+Pasos (en el hub, ver su README):
+
+1. `php artisan hub:tenant "CRM Cobranza" --company="<empresa>" --webhook-url=https://<crm>/api/hub/webhook`
+   → guarda la llave `hub_…` y el secreto `whsec_…` (se muestran una sola vez).
+2. `php artisan hub:channel crm-cobranza --provider=twilio|meta --phone=<número>` → anota la key `ch_…` y registra en
+   Meta/Twilio la URL de webhook que muestra (la del **hub**, ya no la del CRM).
+3. `php artisan hub:role crm-cobranza "Cobranza" --preset=cobranza --tools-url=https://<crm>/api/hub/tools --channel=ch_…`
+4. En el CRM: Configuración › WhatsApp › Hub de mensajería: URL del hub, llave, canal, secreto y proveedor del número;
+   luego elegir **Hub de mensajería** como proveedor activo. (También por `.env`: `HUB_URL`, `HUB_API_KEY`, `HUB_CHANNEL`,
+   `HUB_WEBHOOK_SECRET`.)
+5. Ambos necesitan su worker de colas (`queue:work`). En local, servirlos con Herd (no con `php artisan serve`, que atiende
+   una petición a la vez: el hub llama al CRM mientras el CRM puede estar llamando al hub, por ejemplo al enviar un OTP).
+
+Notas: los textos del bot (bienvenida, transferencia, fuera de horario) se configuran ahora en el hub (rol/empresa).
+La pantalla Chatbot del CRM y el Simulador siguen usando el bot local. `messages.provider_message_id` de los mensajes
+del hub tiene el prefijo `hub_`; `conversations.hub_conversation_id` guarda el id de la conversación en el hub.
 
 ---
 

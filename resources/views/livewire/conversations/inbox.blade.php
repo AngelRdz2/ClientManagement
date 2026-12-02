@@ -6,7 +6,7 @@
             <div class="space-y-3 border-b border-slate-200 p-4">
                 <div class="flex items-center justify-between">
                     <h1 class="text-lg font-bold text-slate-900">Conversaciones</h1>
-                    @if (app(\App\Services\WhatsApp\WhatsAppManager::class)->isSimulation())
+                    @if (app(\App\MessagingHub\WhatsApp\WhatsAppManager::class)->isSimulation())
                         <x-badge color="amber" size="xs">Simulación</x-badge>
                     @endif
                 </div>
@@ -208,7 +208,7 @@
                         @else
                             <p class="flex items-center gap-1.5 text-slate-500"><x-icon name="shield-check" class="size-4" /> Sin verificar</p>
                         @endif
-                        @unless (app(\App\Services\WhatsApp\WhatsAppManager::class)->provider($selected->is_simulated ? 'simulator' : null)->isSimulation())
+                        @unless (app(\App\MessagingHub\WhatsApp\WhatsAppManager::class)->provider($selected->is_simulated ? 'simulator' : null)->isSimulation())
                             <p class="mt-2 border-t border-slate-100 pt-2 {{ $selected->withinServiceWindow() ? 'text-emerald-700' : 'text-amber-700' }}">
                                 Ventana de 24 h: {{ $selected->withinServiceWindow() ? 'abierta hasta '.$selected->last_inbound_at->addDay()->format('d/m h:i a') : 'cerrada (solo plantillas aprobadas)' }}
                             </p>

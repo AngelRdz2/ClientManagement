@@ -2,11 +2,11 @@
 
 namespace App\Livewire\Settings;
 
+use App\MessagingHub\WhatsApp\Webhooks;
+use App\MessagingHub\WhatsApp\WhatsAppManager;
 use App\Services\ActivityLogger;
 use App\Services\Settings;
-use App\Services\WhatsApp\WhatsAppManager;
 use App\Support\Phone;
-use App\Support\Webhooks;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -28,14 +28,14 @@ class Index extends Component
 
     public const TABS = [
         'company' => ['Empresa', 'building-2', ['company.name', 'company.phone', 'company.email', 'company.address', 'company.website']],
-        'whatsapp' => ['WhatsApp', 'smartphone', ['whatsapp.provider', 'whatsapp.rate_limit_per_minute', 'whatsapp.simulator_failure_rate', 'whatsapp.meta_phone_number_id', 'whatsapp.meta_business_account_id', 'whatsapp.twilio_account_sid', 'whatsapp.twilio_from_number']],
+        'whatsapp' => ['WhatsApp', 'smartphone', ['whatsapp.provider', 'whatsapp.rate_limit_per_minute', 'whatsapp.simulator_failure_rate', 'whatsapp.meta_phone_number_id', 'whatsapp.meta_business_account_id', 'whatsapp.twilio_account_sid', 'whatsapp.twilio_from_number', 'whatsapp.hub_url', 'whatsapp.hub_channel', 'whatsapp.hub_upstream']],
         'hours' => ['Horario de atención', 'clock', ['hours.timezone']],
         'notifications' => ['Notificaciones', 'bell', ['notifications.agent_requested', 'notifications.new_conversation', 'notifications.campaign_finished', 'notifications.import_failed', 'notifications.messages_failed', 'notifications.conversation_assigned']],
         'communication' => ['Comunicación', 'message-circle', ['communication.opt_out_keywords', 'communication.opt_out_message', 'communication.collection_send_from', 'communication.collection_send_until', 'communication.min_hours_between_collection_messages']],
         'collection' => ['Cobranza', 'hand-coins', ['collection.auto_recalculate_enabled']],
     ];
 
-    public const SECRET_KEYS = ['whatsapp.meta_access_token', 'whatsapp.meta_app_secret', 'whatsapp.meta_verify_token', 'whatsapp.twilio_auth_token'];
+    public const SECRET_KEYS = ['whatsapp.meta_access_token', 'whatsapp.meta_app_secret', 'whatsapp.meta_verify_token', 'whatsapp.twilio_auth_token', 'whatsapp.hub_api_key', 'whatsapp.hub_webhook_secret'];
 
     public const DAYS = ['mon' => 'Lunes', 'tue' => 'Martes', 'wed' => 'Miércoles', 'thu' => 'Jueves', 'fri' => 'Viernes', 'sat' => 'Sábado', 'sun' => 'Domingo'];
 
@@ -75,7 +75,7 @@ class Index extends Component
     {
         $rules = match ($this->tab) {
             'company' => ['values.company__name' => ['required', 'string', 'max:150'], 'values.company__email' => ['nullable', 'email'], 'values.company__phone' => ['nullable', 'string', 'max:30'], 'values.company__address' => ['nullable', 'string', 'max:300'], 'values.company__website' => ['nullable', 'url']],
-            'whatsapp' => ['values.whatsapp__provider' => ['required', 'in:'.implode(',', array_keys(WhatsAppManager::PROVIDERS))], 'values.whatsapp__rate_limit_per_minute' => ['required', 'integer', 'min:1', 'max:1000'], 'values.whatsapp__simulator_failure_rate' => ['required', 'integer', 'min:0', 'max:100']],
+            'whatsapp' => ['values.whatsapp__provider' => ['required', 'in:'.implode(',', array_keys(WhatsAppManager::PROVIDERS))], 'values.whatsapp__rate_limit_per_minute' => ['required', 'integer', 'min:1', 'max:1000'], 'values.whatsapp__simulator_failure_rate' => ['required', 'integer', 'min:0', 'max:100'], 'values.whatsapp__hub_url' => ['nullable', 'url', 'max:300'], 'values.whatsapp__hub_channel' => ['nullable', 'string', 'max:40'], 'values.whatsapp__hub_upstream' => ['nullable', 'in:meta,twilio,simulator']],
             'hours' => ['schedule.*.from' => ['required', 'date_format:H:i'], 'schedule.*.to' => ['required', 'date_format:H:i']],
             'communication' => ['values.communication__opt_out_keywords' => ['required', 'string', 'max:500'], 'values.communication__collection_send_from' => ['required', 'date_format:H:i'], 'values.communication__collection_send_until' => ['required', 'date_format:H:i', 'after:values.communication__collection_send_from'], 'values.communication__min_hours_between_collection_messages' => ['required', 'integer', 'min:0', 'max:720']],
             default => [],
@@ -142,7 +142,7 @@ class Index extends Component
             'providers' => $whatsapp->all(),
             'secretStatus' => $secretStatus,
             'envKeys' => collect(Settings::ENV_OVERRIDES)->filter(fn ($env, $key) => $settings->isFromEnv($key))->keys()->all(),
-            'webhooks' => ['meta' => Webhooks::url('meta'), 'twilio' => Webhooks::url('twilio')],
+            'webhooks' => ['meta' => Webhooks::url('meta'), 'twilio' => Webhooks::url('twilio'), 'hub' => Webhooks::hub('webhook'), 'hub_tools' => Webhooks::hub('tools')],
             'webhooksPublic' => Webhooks::isPublic(),
         ]);
     }

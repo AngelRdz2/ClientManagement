@@ -42,13 +42,14 @@ class MessageTemplate extends Model
 
     /**
      * Identificador de la plantilla aprobada para un proveedor: nombre en Meta o Content SID (HX...) en Twilio.
-     * Null si la plantilla no está aprobada en ese proveedor.
+     * Con el hub se usa el del proveedor real de su número (whatsapp.hub_upstream). Null si no está aprobada.
      */
     public function approvedIdFor(string $provider): ?string
     {
         return match ($provider) {
             'meta' => $this->provider_template_name ?: null,
             'twilio' => $this->twilio_content_sid ?: null,
+            'hub' => in_array($upstream = (string) setting('whatsapp.hub_upstream', 'meta'), ['meta', 'twilio'], true) ? $this->approvedIdFor($upstream) : null,
             default => null,
         };
     }

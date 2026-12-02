@@ -30,5 +30,9 @@ return [
         'TWILIO_ACCOUNT_SID' => env('TWILIO_ACCOUNT_SID'),
         'TWILIO_AUTH_TOKEN' => env('TWILIO_AUTH_TOKEN'),
         'TWILIO_WHATSAPP_FROM' => env('TWILIO_WHATSAPP_FROM'),
+        'HUB_URL' => env('HUB_URL'),
+        'HUB_API_KEY' => env('HUB_API_KEY'),
+        'HUB_CHANNEL' => env('HUB_CHANNEL'),
+        'HUB_WEBHOOK_SECRET' => env('HUB_WEBHOOK_SECRET'),
     ],
 ];

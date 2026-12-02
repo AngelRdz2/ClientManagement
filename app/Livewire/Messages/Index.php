@@ -4,10 +4,10 @@ namespace App\Livewire\Messages;
 
 use App\Enums\MessageDirection;
 use App\Enums\MessageStatus;
+use App\MessagingHub\Outbound\MessageSender;
 use App\Models\Campaign;
 use App\Models\Message;
 use App\Services\ActivityLogger;
-use App\Services\Messaging\MessageSender;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;

@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
-    'customer_id', 'phone', 'contact_name', 'provider', 'status', 'assigned_to', 'unread_count', 'last_message_at',
+    'customer_id', 'phone', 'contact_name', 'provider', 'hub_conversation_id', 'status', 'assigned_to', 'unread_count', 'last_message_at',
     'last_inbound_at', 'last_message_preview', 'agent_requested_at', 'closed_at', 'is_simulated',
 ])]
 class Conversation extends Model

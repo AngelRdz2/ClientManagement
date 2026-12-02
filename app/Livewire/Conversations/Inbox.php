@@ -4,9 +4,9 @@ namespace App\Livewire\Conversations;
 
 use App\Enums\ConversationStatus;
 use App\Enums\MessageStatus;
+use App\MessagingHub\Conversations\ConversationService;
 use App\Models\Conversation;
 use App\Models\User;
-use App\Services\Conversations\ConversationService;
 use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Title;

@@ -4,12 +4,12 @@ namespace Tests\Feature;
 
 use App\Enums\MessageStatus;
 use App\Enums\SenderType;
+use App\MessagingHub\Outbound\MessageSender;
+use App\MessagingHub\WhatsApp\Webhooks;
+use App\MessagingHub\WhatsApp\WhatsAppManager;
 use App\Models\Conversation;
 use App\Models\Message;
-use App\Services\Messaging\MessageSender;
 use App\Services\Settings;
-use App\Services\WhatsApp\WhatsAppManager;
-use App\Support\Webhooks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;

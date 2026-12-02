@@ -5,8 +5,8 @@ namespace App\Jobs;
 use App\Enums\CampaignStatus;
 use App\Enums\CampaignType;
 use App\Models\Campaign;
-use App\Services\Messaging\BusinessHours;
 use App\Services\Messaging\CampaignService;
+use App\Services\Messaging\CollectionWindow;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -42,8 +42,8 @@ class ProcessCampaignJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        if ($campaign->type === CampaignType::Collection && ! BusinessHours::withinCollectionWindow()) {
-            $this->release(BusinessHours::secondsUntilCollectionWindow());
+        if ($campaign->type === CampaignType::Collection && ! CollectionWindow::isOpen()) {
+            $this->release(CollectionWindow::secondsUntilOpen());
 
             return;
         }

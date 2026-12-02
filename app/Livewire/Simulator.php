@@ -3,14 +3,14 @@
 namespace App\Livewire;
 
 use App\Enums\MessageDirection;
+use App\MessagingHub\Inbound\InboundMessageService;
+use App\MessagingHub\WhatsApp\Data\InboundMessage;
 use App\Models\ChatbotSession;
 use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Message;
 use App\Services\ActivityLogger;
-use App\Services\Conversations\InboundMessageService;
 use App\Services\Settings;
-use App\Services\WhatsApp\Data\InboundMessage;
 use App\Support\Phone;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
