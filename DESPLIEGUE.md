@@ -11,7 +11,8 @@ Servidor de pruebas compartido con **retazo** y **autocore**. Aquí no hay contr
 | Código | `/var/www/crm` (clonado de `github.com/AngelRdz2/ClientManagement`, rama `master`) |
 | Base de datos | MySQL `client_management`, usuario `client_management` (contraseña en el `.env` del servidor) |
 
-Otros sistemas en el mismo servidor: retazo → `http://138.197.97.254:8081`, autocore → `http://138.197.97.254:8082`.
+Otros sistemas en el mismo servidor: retazo → `http://138.197.97.254:8081`, autocore → `http://138.197.97.254:8082`,
+**messagingHub** (API de mensajes y bot) → `http://138.197.97.254:8083` (ver §6).
 
 ## 1. Conectarse al servidor
 
@@ -103,3 +104,26 @@ OPcache no revisa cambios en archivos (`opcache.validate_timestamps=0`): si edit
 - WhatsApp está en **modo simulación** y el correo en `MAIL_MAILER=log` (no se envían correos).
 - Solo existe el usuario administrador; no se cargaron los usuarios demo (`*@crm.test`).
 - Las tres apps comparten la IP, así que cada una usa su propia cookie de sesión (`SESSION_COOKIE=crm_session`).
+
+## 6. Hub de mensajería (messagingHub)
+
+| | |
+|---|---|
+| URL | **http://138.197.97.254:8083** (solo API: `/up`, `/api/v1/...`, `/api/webhooks/whatsapp/{canal}`) |
+| Código | `/var/www/messagingHub` (clonado de `github.com/AngelRdz2/messagingHub`, rama `master`) |
+| Base de datos | MySQL `messaging_hub`, usuario `messaging_hub` (contraseña en su `.env`) |
+| Cola | cron `/etc/cron.d/laravel-messagingHub`: worker cada minuto con `--queue=whatsapp,webhooks,default` |
+| Nginx | `/etc/nginx/sites-available/messagingHub` (puerto 8083, abierto en UFW) |
+| Llave y secreto del CRM | `/root/credenciales.txt` (línea `messagingHub`) y `HUB_*` en `/var/www/crm/.env` |
+
+Actualizar: `git push` en el proyecto del hub y luego
+`ssh root@138.197.97.254 "bash /root/deploy/deploy-app.sh messagingHub"` (el script tiene el caso `messagingHub`
+desde 2026-12-02; copia anterior en `/root/deploy/deploy-app.sh.bak-20261202`).
+
+Conexión con el CRM (2026-12-02): en el hub existe la empresa `crm-cobranza` con un número **simulado** y el rol
+"Cobranza" (`--preset=cobranza`). El hub llama al CRM por `http://127.0.0.1/api/hub/webhook` y
+`http://127.0.0.1/api/hub/tools`; el CRM llama al hub por `http://127.0.0.1:8083` (`HUB_URL`).
+El proveedor **activo** del CRM sigue siendo el que esté en Configuración › WhatsApp (hoy Meta): para usar el hub,
+elegir "Hub de mensajería" ahí. Para usar un número real en el hub: `php artisan hub:channel crm-cobranza --provider=meta`
+(o `twilio`) en `/var/www/messagingHub` como `www-data`, asignarle el rol y registrar su URL de webhook en Meta/Twilio
+(requiere HTTPS con dominio).

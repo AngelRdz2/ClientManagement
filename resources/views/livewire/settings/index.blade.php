@@ -48,10 +48,14 @@
                     @endif
                     <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <x-field label="Límite de envíos por minuto" error="values.whatsapp__rate_limit_per_minute" hint="Respeta los límites del proveedor y evita bloqueos."><x-input type="number" min="1" wire:model="values.whatsapp__rate_limit_per_minute" /></x-field>
-                        <x-field label="Errores simulados (%)" error="values.whatsapp__simulator_failure_rate" hint="Solo aplica al simulador."><x-input type="number" min="0" max="100" wire:model="values.whatsapp__simulator_failure_rate" /></x-field>
+                        @if ($values['whatsapp__provider'] === 'simulator')
+                            <x-field label="Errores simulados (%)" error="values.whatsapp__simulator_failure_rate" hint="Porcentaje de envíos que fallan a propósito para probar reintentos."><x-input type="number" min="0" max="100" wire:model="values.whatsapp__simulator_failure_rate" /></x-field>
+                        @endif
                     </div>
+                    <p class="mt-3 text-xs text-slate-500">Abajo se muestran solo los datos del proveedor seleccionado. Las credenciales guardadas de los demás se conservan.</p>
                 </x-card>
 
+                @if ($values['whatsapp__provider'] === 'meta')
                 <x-card title="WhatsApp Cloud API (Meta)" icon="key-round">
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <x-field label="Phone Number ID" hint="{{ in_array('whatsapp.meta_phone_number_id', $envKeys) ? 'Definido en .env (WHATSAPP_META_PHONE_NUMBER_ID)' : '' }}"><x-input wire:model="values.whatsapp__meta_phone_number_id" class="font-mono" :disabled="in_array('whatsapp.meta_phone_number_id', $envKeys)" /></x-field>
@@ -66,7 +70,9 @@
                         <p class="mt-1">Suscribe los campos <code>messages</code>. Las firmas se validan con el App secret (X-Hub-Signature-256).</p>
                     </div>
                 </x-card>
+                @endif
 
+                @if ($values['whatsapp__provider'] === 'twilio')
                 <x-card title="Twilio WhatsApp" icon="key-round">
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <x-field label="Account SID"><x-input wire:model="values.whatsapp__twilio_account_sid" class="font-mono" :disabled="in_array('whatsapp.twilio_account_sid', $envKeys)" /></x-field>
@@ -79,7 +85,9 @@
                         <p class="mt-1">En el Sandbox: Twilio Console › Messaging › Try it out › Send a WhatsApp message › <em>Sandbox settings</em>.</p>
                     </div>
                 </x-card>
+                @endif
 
+                @if ($values['whatsapp__provider'] === 'hub')
                 <x-card title="Hub de mensajería" description="API separada (proyecto messaging-hub) que envía y recibe por su número y atiende con su bot." icon="key-round">
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <x-field label="URL del hub" error="values.whatsapp__hub_url" hint="Ej. https://hub.ejemplo.com"><x-input wire:model="values.whatsapp__hub_url" class="font-mono" :disabled="in_array('whatsapp.hub_url', $envKeys)" /></x-field>
@@ -98,6 +106,7 @@
                         <p>Con este proveedor, el bot del hub atiende las conversaciones y aquí se guarda una copia para la bandeja, las campañas y los reportes. El bot de la pantalla Chatbot solo responde en el simulador.</p>
                     </div>
                 </x-card>
+                @endif
 
                 @if (! in_array($values['whatsapp__provider'], ['simulator', 'hub'], true) && ! $webhooksPublic)
                     <div class="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
@@ -119,7 +128,7 @@
                         <x-field label="Número de prueba" error="testNumber" class="flex-1"><x-input wire:model="testNumber" placeholder="7000-0000" /></x-field>
                         <x-button type="button" variant="secondary" icon="send" wire:click="sendTest">Enviar mensaje de prueba</x-button>
                     </div>
-                    <p class="mt-2 text-xs text-slate-500">Usa el proveedor guardado actualmente. Con Meta o Twilio el mensaje es real.</p>
+                    <p class="mt-2 text-xs text-slate-500">Usa el proveedor guardado actualmente. Con Meta, Twilio o un número real del hub, el mensaje es real.</p>
                 </x-card>
             @endif
 

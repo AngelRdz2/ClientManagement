@@ -185,7 +185,28 @@ class Phase5IntegrationsTest extends TestCase
         foreach (['whatsapp', 'hours', 'notifications', 'communication', 'collection'] as $tab) {
             $component->set('tab', $tab)->call('save')->assertHasNoErrors();
         }
+        app(Settings::class)->set('whatsapp.provider', 'meta');
         $this->actingAs($this->admin())->get(route('settings.index', ['tab' => 'whatsapp']))->assertOk()->assertSee('/api/webhooks/whatsapp/meta');
+    }
+
+    public function test_whatsapp_settings_show_only_the_selected_provider(): void
+    {
+        app(Settings::class)->setMany(['whatsapp.provider' => 'hub', 'whatsapp.meta_phone_number_id' => '78014460']);
+
+        $component = Livewire::actingAs($this->admin())->test(SettingsPage::class, ['tab' => 'whatsapp'])
+            ->assertSee('URL del hub')
+            ->assertDontSee('Phone Number ID')
+            ->assertDontSee('Account SID')
+            ->assertDontSee('Errores simulados');
+
+        $component->set('values.whatsapp__provider', 'meta')->assertSee('Phone Number ID')->assertDontSee('URL del hub');
+        $component->set('values.whatsapp__provider', 'twilio')->assertSee('Account SID')->assertDontSee('Phone Number ID');
+        $component->set('values.whatsapp__provider', 'simulator')->assertSee('Errores simulados')->assertDontSee('Account SID');
+
+        // Guardar con otro proveedor no borra las credenciales ocultas
+        $component->set('values.whatsapp__provider', 'hub')->call('save')->assertHasNoErrors();
+        $this->assertSame('hub', setting('whatsapp.provider'));
+        $this->assertSame('78014460', setting('whatsapp.meta_phone_number_id'));
     }
 
     public function test_user_management_and_permissions(): void
